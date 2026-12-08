@@ -135,9 +135,8 @@ def handle_quest(message):
     )
 
 
-@bot.message_handler(commands=["inventory"])
+@bot.message_handler(commands=["inventory", "bag"])
 def handle_inventory(message):
-    # Обираємо 3 унікальні предмети без повторів
     bag = random.sample(ITEMS, 3)
     items_formatted = "\n".join(f"• {item}" for item in bag)
     bot.send_message(
@@ -154,16 +153,15 @@ def handle_gift(message):
         recipient = parts[1]
         bot.send_message(
             message.chat.id,
-            f"🎁 Ти передав оберіг мандрівника для {recipient}. Нехай він береже у дорозі!",
+            f"🎁 Провідник передає магічний сувенір для {recipient}!",
             reply_markup=guide_menu(),
         )
     else:
         bot.send_message(
             message.chat.id,
-            "Вкажи ім'я мандрівника після команди. Наприклад: /gift Олексій",
+            "Вкажи ім'я мандрівника після команди. Наприклад: /gift Олена",
             reply_markup=guide_menu(),
         )
-
 
 
 @bot.message_handler(commands=["riddle"])
