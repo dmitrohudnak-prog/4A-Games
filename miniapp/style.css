@@ -100,3 +100,30 @@ footer { padding: 12px 0 4px; color: #89829d; font-size: 12px; text-align: cente
   .gift-form, .item-form { flex-direction: column; }
   .gift-form input, .item-form input { min-height: 44px; }
 }
+
+
+/* Час останнього оновлення кожної картки. */
+.timestamp {
+  margin-top: 13px;
+  color: #89829d;
+  font-size: 11px;
+  line-height: 1.4;
+  text-align: right;
+}
+
+/* Статистика дій за поточний сеанс. */
+.session-stats {
+  margin: 8px 0 14px;
+  padding: 15px 18px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: rgba(255,255,255,.035);
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+.session-stats strong {
+  color: #c8baff;
+  font-size: 17px;
+}
