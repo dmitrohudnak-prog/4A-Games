@@ -1,3 +1,4 @@
+
 const QUEST_TASKS = [
   "Знайти стародавній сувій у закинутій бібліотеці.",
   "Допомогти ковалю відшукати зниклий молот у лісі.",
@@ -36,6 +37,7 @@ const DIRECTION_REPLIES = [
   "Зірки не вказують одну стежку. Вони лише нагадують, що вибір за тобою."
 ];
 
+// Фрази настрою провідника
 const MOOD_PHRASES = [
   "Сповнений енергії та готовий підкорювати гори!",
   "Задумливо дивлюся на зоряне небо...",
@@ -44,6 +46,15 @@ const MOOD_PHRASES = [
   "Відчуваю, що попереду на нас чекає велика пригода!"
 ];
 
+const MOOD_REPLIES = {
+  "радість": "Нехай ця радість зігріває тебе й тих, хто поруч. Збережи цей момент у пам’яті!",
+  "сум": "Сум — теж частина дороги. Не потрібно поспішати: дай собі час і поговори з людиною, якій довіряєш.",
+  "втома": "Втома підказує, що час перепочити. Відклади справи, випий води й дозволь собі відновитися.",
+  "тривога": "Зроби повільний вдих і видих. Спробуй зосередитися на тому, що можеш зробити просто зараз.",
+  "злість": "Зроби паузу, перш ніж діяти. Кілька хвилин спокою допоможуть обрати правильні слова.",
+  "самотність": "Навіть у довгій дорозі можна знайти супутника. Напиши другу або поговори з близькою людиною."
+};
+
 const STORAGE_KEY = "quest-guide-save-v2";
 
 const $ = (id) => document.getElementById(id);
@@ -51,30 +62,47 @@ const $ = (id) => document.getElementById(id);
 const randomItem = (items) =>
   items[Math.floor(Math.random() * items.length)];
 
+// Лічильник дій за поточний сеанс
 let clickCount = 0;
 
+// Оновлення часу картки
 function updateTimestamp(card) {
-  const timestamp = card?.querySelector(".timestamp");
+  const timestamp = card.querySelector(".timestamp");
+
   if (timestamp) {
-    timestamp.textContent = `Оновлено о ${new Date().toLocaleTimeString()}`;
+    timestamp.textContent =
+      `Оновлено о ${new Date().toLocaleTimeString()}`;
   }
 }
 
+// Запис виконаної дії
 function recordAction(card) {
   clickCount++;
+
   $("action-count").textContent = clickCount;
+
   updateTimestamp(card);
 }
 
+// Завантаження збережених даних
 function loadSave() {
   try {
     const data = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
+
     return {
-      completed: Number.isInteger(data.completed) && data.completed >= 0 ? data.completed : 0,
-      inventory: Array.isArray(data.inventory) ? data.inventory.filter(x => typeof x === "string") : [],
-      history: Array.isArray(data.history) ? data.history.filter(x => typeof x === "string") : [],
-      currentQuest: typeof data.currentQuest === "string" ? data.currentQuest : null
+      completed: Number.isInteger(data.completed) && data.completed >= 0
+        ? data.completed : 0,
+
+      inventory: Array.isArray(data.inventory)
+        ? data.inventory.filter(x => typeof x === "string") : [],
+
+      history: Array.isArray(data.history)
+        ? data.history.filter(x => typeof x === "string") : [],
+
+      currentQuest: typeof data.currentQuest === "string"
+        ? data.currentQuest : null
     };
+
   } catch {
     return {
       completed: 0,
@@ -88,43 +116,58 @@ function loadSave() {
 let saved = loadSave();
 let currentQuest = saved.currentQuest;
 
+// Збереження прогресу
 function save() {
   try {
     saved.currentQuest = currentQuest;
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify(saved)
+    );
+
   } catch (error) {
     console.error("Не вдалося зберегти прогрес:", error);
+
     $("quest-status").textContent =
       "Не вдалося зберегти дані. Перевір вільне місце або налаштування браузера.";
   }
+
   updateStats();
 }
 
+// Оновлення статистики
 function updateStats() {
   $("quest-count").textContent = saved.completed;
   $("item-count").textContent = saved.inventory.length;
 }
 
+// Відображення наплічника
 function renderInventory() {
   const list = $("inventory-list");
+
   list.replaceChildren();
 
   if (saved.inventory.length === 0) {
     const li = document.createElement("li");
+
     li.className = "empty";
     li.textContent = "Наплічник поки порожній";
+
     list.appendChild(li);
     return;
   }
 
   saved.inventory.forEach((item, index) => {
     const li = document.createElement("li");
+
     li.className = "inventory-item";
 
     const name = document.createElement("span");
     name.textContent = item;
 
     const remove = document.createElement("button");
+
     remove.className = "remove-item";
     remove.type = "button";
     remove.textContent = "✕";
@@ -132,30 +175,38 @@ function renderInventory() {
 
     remove.addEventListener("click", () => {
       saved.inventory.splice(index, 1);
+
       save();
       renderInventory();
+
       recordAction($("inventory-list").closest(".card"));
     });
 
     li.append(name, remove);
+
     list.appendChild(li);
   });
 }
 
+// Історія виконаних квестів
 function renderHistory() {
   const list = $("history-list");
+
   list.replaceChildren();
 
   if (saved.history.length === 0) {
     const li = document.createElement("li");
+
     li.className = "empty";
     li.textContent = "Тут з’являться виконані завдання";
+
     list.appendChild(li);
     return;
   }
 
   saved.history.forEach((quest, index) => {
     const li = document.createElement("li");
+
     li.className = "history-item";
 
     const label = document.createElement("span");
@@ -165,6 +216,7 @@ function renderHistory() {
     number.textContent = `#${saved.history.length - index}`;
 
     li.append(label, number);
+
     list.appendChild(li);
   });
 }
@@ -172,40 +224,64 @@ function renderHistory() {
 // Отримання нового квесту
 $("quest-button").addEventListener("click", () => {
   currentQuest = randomItem(QUEST_TASKS);
+
   $("quest-text").textContent = currentQuest;
-  $("quest-status").textContent = "Коли завершиш завдання, натисни «Я виконав».";
+
+  $("quest-status").textContent =
+    "Коли завершиш завдання, натисни «Я виконав».";
+
   $("complete-quest-button").disabled = false;
+
   save();
+
   recordAction($("quest-button").closest(".card"));
 });
 
 // Виконання квесту
 $("complete-quest-button").addEventListener("click", () => {
   if (!currentQuest) return;
+
   saved.completed++;
+
   saved.history.unshift(currentQuest);
+
   currentQuest = null;
-  $("quest-text").textContent = "Чудова робота! Нові пригоди вже чекають на тебе.";
-  $("quest-status").textContent = "Завдання виконано. Твій досвід мандрівника зріс!";
+
+  $("quest-text").textContent =
+    "Чудова робота! Нові пригоди вже чекають на тебе.";
+
+  $("quest-status").textContent =
+    "Завдання виконано. Твій досвід мандрівника зріс!";
+
   $("complete-quest-button").disabled = true;
+
   save();
+
   renderHistory();
+
   recordAction($("complete-quest-button").closest(".card"));
+
   updateTimestamp($("history-list").closest(".card"));
 });
 
-// Додавання предмета вручну
+// Додавання предмета
 $("item-form").addEventListener("submit", (event) => {
   event.preventDefault();
+
   const input = $("item-input");
   const item = input.value.trim();
+
   if (!item) return;
 
   saved.inventory.push(item);
+
   input.value = "";
+
   save();
   renderInventory();
+
   input.focus();
+
   recordAction($("item-form").closest(".card"));
 });
 
@@ -216,19 +292,25 @@ $("inventory-button").addEventListener("click", () => {
   );
 
   if (available.length === 0) {
-    $("quest-status").textContent = "Ти вже знайшов усі предмети зі списку спорядження!";
+    $("quest-status").textContent =
+      "Ти вже знайшов усі предмети зі списку спорядження!";
+
     recordAction($("inventory-button").closest(".card"));
     return;
   }
 
   const found = randomItem(available);
+
   saved.inventory.push(found);
+
   save();
   renderInventory();
 
   $("inventory-button").textContent = `Знайдено: ${found}`;
+
   window.setTimeout(() => {
-    $("inventory-button").textContent = "Знайти випадкове спорядження";
+    $("inventory-button").textContent =
+      "Знайти випадкове спорядження";
   }, 1800);
 
   recordAction($("inventory-button").closest(".card"));
@@ -237,27 +319,105 @@ $("inventory-button").addEventListener("click", () => {
 // Порада мандрівника
 $("advice-button").addEventListener("click", () => {
   $("advice-text").textContent = randomItem(ADVICE_REPLIES);
+
   recordAction($("advice-button").closest(".card"));
 });
 
-// Напрямок шляху
+// Підказка напрямку
 $("direction-button").addEventListener("click", () => {
-  $("advice-text").textContent = randomItem(DIRECTION_REPLIES);
+  $("direction-text").textContent = randomItem(DIRECTION_REPLIES);
+
   recordAction($("direction-button").closest(".card"));
 });
 
-// Настрій провідника
-$("mood-button")?.addEventListener("click", () => {
-  $("guide-mood").textContent = randomItem(MOOD_PHRASES);
+// НОВЕ: настрій провідника
+$("mood-button").addEventListener("click", () => {
+  $("mood-text").textContent = randomItem(MOOD_PHRASES);
+
   recordAction($("mood-button").closest(".card"));
 });
 
-// Початкова ініціалізація при відкритті
+// Вибір настрою користувача
+document.querySelectorAll(".mood-button").forEach((button) => {
+  button.addEventListener("click", () => {
+
+    document.querySelectorAll(".mood-button").forEach(item =>
+      item.classList.remove("selected")
+    );
+
+    button.classList.add("selected");
+
+    $("mood-reply").textContent =
+      MOOD_REPLIES[button.dataset.mood];
+
+    recordAction(button.closest(".card"));
+  });
+});
+
+// Подарунок мандрівнику
+$("gift-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+
+  const input = $("gift-name");
+  const name = input.value.trim();
+
+  if (!name) {
+    $("gift-result").textContent =
+      "Спочатку введи ім’я мандрівника.";
+
+    recordAction($("gift-form").closest(".card"));
+    return;
+  }
+
+  $("gift-result").textContent =
+    `🎁 Для ${name}: «Нехай твоя дорога буде безпечною, а кожен день приносить відкриття!»`;
+
+  input.value = "";
+
+  recordAction($("gift-form").closest(".card"));
+});
+
+// Перевірка таємного слова
+$("secret-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+
+  const word = $("secret-input").value.trim().toLowerCase();
+
+  const result = $("secret-result");
+
+  if (["артефакт", "квест2026", "пароль"].includes(word)) {
+
+    result.textContent =
+      "✨ Таємне слово прийнято! Ти відкрив приховане послання: справжній скарб — це досвід, який ти здобуваєш у дорозі.";
+
+    result.classList.add("success");
+
+  } else {
+
+    result.textContent =
+      "Поки що нічого не сталося. Спробуй інше слово.";
+
+    result.classList.remove("success");
+  }
+
+  $("secret-input").value = "";
+
+  recordAction($("secret-form").closest(".card"));
+});
+
+// Відновлення незавершеного квесту
 if (currentQuest) {
   $("quest-text").textContent = currentQuest;
-  $("quest-status").textContent = "У тебе є активне завдання. Коли завершиш — натисни «Я виконав».";
+
+  $("quest-status").textContent =
+    "Твій незавершений квест відновлено.";
+
   $("complete-quest-button").disabled = false;
 }
+
+// Початкове завантаження сторінки
 updateStats();
+
 renderInventory();
+
 renderHistory();

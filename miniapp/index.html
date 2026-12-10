@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#1f1b2e">
+  <title>Провідник квесту</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="app">
+    <header class="hero">
+      <img class="avatar" src="images/аватар.png" alt="Аватар мандрівника"
+           onerror="this.hidden=true">
+      <p class="eyebrow">ТВОЯ ОСОБИСТА ПРИГОДА</p>
+      <h1>Провідник квесту</h1>
+      <p class="subtitle">Мудрий супутник у світі пригод</p>
+      <div class="stats">
+        <div><strong id="quest-count">0</strong><span>виконано квестів</span></div>
+        <div><strong id="item-count">0</strong><span>предметів у наплічнику</span></div>
+      </div>
+    </header>
+
+    <section class="card quest-card">
+      <div class="section-heading"><span class="section-icon">📜</span><div><p class="eyebrow">НОВЕ ВИПРОБУВАННЯ</p><h2>Завдання мандрівника</h2></div></div>
+      <p id="quest-text" class="main-text">На тебе чекає пригода. Отримай своє перше завдання!</p>
+      <div class="button-row">
+        <button id="quest-button" class="button primary" type="button">🧭 Отримати квест</button>
+        <button id="complete-quest-button" class="button secondary" type="button" disabled>✓ Я виконав</button>
+      </div>
+      <p id="quest-status" class="small-note" aria-live="polite">Виконані завдання збільшують твій рахунок.</p>
+      <p class="timestamp">Востаннє оновлено: ще не оновлювалося</p>
+    </section>
+
+    <section class="card">
+      <div class="section-heading"><span class="section-icon">🎒</span><div><p class="eyebrow">ТВОЇ РЕЧІ</p><h2>Наплічник</h2></div></div>
+      <form id="item-form" class="item-form">
+        <input id="item-input" type="text" maxlength="60" placeholder="Назва предмета..." autocomplete="off" required>
+        <button class="button primary" type="submit">Додати</button>
+      </form>
+      <ul id="inventory-list" class="inventory-list"><li class="empty">Наплічник поки порожній</li></ul>
+      <button id="inventory-button" class="button secondary full" type="button">Знайти випадкове спорядження</button>
+      <p class="timestamp">Востаннє оновлено: ще не оновлювалося</p>
+    </section>
+
+    <section class="card">
+      <div class="section-heading"><span class="section-icon">🌄</span><div><p class="eyebrow">ДУМКИ МАНДРІВНИКА</p><h2>Настрій провідника</h2></div></div>
+      <p id="mood-text" class="main-text" aria-live="polite">Натисни кнопку, щоб дізнатися настрій провідника</p>
+      <button id="mood-button" class="button primary full" type="button">Дізнатися настрій</button>
+      <p class="timestamp">Востаннє оновлено: ще не оновлювалося</p>
+    </section>
+
+    <section class="card">
+      <div class="section-heading"><span class="section-icon">🏆</span><div><p class="eyebrow">ТВОЇ ДОСЯГНЕННЯ</p><h2>Історія квестів</h2></div></div>
+      <ul id="history-list" class="history-list"><li class="empty">Тут з’являться виконані завдання</li></ul>
+      <p class="timestamp">Востаннє оновлено: ще не оновлювалося</p>
+    </section>
+
+    <section class="card">
+      <div class="section-heading"><span class="section-icon">🔥</span><div><p class="eyebrow">МУДРІСТЬ ДОРОГИ</p><h2>Порада мандрівника</h2></div></div>
+      <p id="advice-text" class="main-text">Іноді найкраща підказка — зупинитися й прислухатися до себе.</p>
+      <button id="advice-button" class="button primary full" type="button">Попросити пораду</button>
+      <p class="timestamp">Востаннє оновлено: ще не оновлювалося</p>
+    </section>
+
+    <section class="card">
+      <div class="section-heading"><span class="section-icon">🌌</span><div><p class="eyebrow">ЗНАЙТИ СВІЙ ШЛЯХ</p><h2>Підказка напрямку</h2></div></div>
+      <p id="direction-text" class="main-text">Кожна дорога починається з першого кроку.</p>
+      <button id="direction-button" class="button secondary full" type="button">Запитати про напрямок</button>
+      <p class="timestamp">Востаннє оновлено: ще не оновлювалося</p>
+    </section>
+
+    <section class="card">
+      <div class="section-heading"><span class="section-icon">💭</span><div><p class="eyebrow">СТАН ДУШІ</p><h2>Як ти почуваєшся?</h2></div></div>
+      <div class="mood-grid" id="mood-buttons">
+        <button class="mood-button" data-mood="радість">😊 Радість</button>
+        <button class="mood-button" data-mood="сум">🌧️ Сум</button>
+        <button class="mood-button" data-mood="втома">😴 Втома</button>
+        <button class="mood-button" data-mood="тривога">🌫️ Тривога</button>
+        <button class="mood-button" data-mood="злість">🌋 Злість</button>
+        <button class="mood-button" data-mood="самотність">🌙 Самотність</button>
+      </div>
+      <p id="mood-reply" class="response-box" aria-live="polite">Обери настрій — провідник підбере для тебе слова підтримки.</p>
+      <p class="timestamp">Востаннє оновлено: ще не оновлювалося</p>
+    </section>
+
+    <section class="card">
+      <div class="section-heading"><span class="section-icon">🎁</span><div><p class="eyebrow">ДОБРІ СПРАВИ</p><h2>Подарунок мандрівнику</h2></div></div>
+      <p class="description">Напиши ім’я друга, для якого хочеш залишити побажання.</p>
+      <form id="gift-form" class="gift-form">
+        <input id="gift-name" type="text" maxlength="32" placeholder="Ім’я мандрівника" autocomplete="off">
+        <button class="button primary" type="submit">Передати</button>
+      </form>
+      <p id="gift-result" class="small-note" aria-live="polite"></p>
+      <p class="timestamp">Востаннє оновлено: ще не оновлювалося</p>
+    </section>
+
+    <section class="card secret-card">
+      <div class="section-heading"><span class="section-icon">🔐</span><div><p class="eyebrow">ТАЄМНИЦЯ</p><h2>Таємне слово</h2></div></div>
+      <p class="description">Кажуть, стародавні мандрівники залишили приховане послання. Спробуй ввести слово.</p>
+      <form id="secret-form" class="gift-form">
+        <input id="secret-input" type="text" maxlength="30" placeholder="Введи слово" autocomplete="off">
+        <button class="button secondary" type="submit">Перевірити</button>
+      </form>
+      <p id="secret-result" class="small-note" aria-live="polite"></p>
+      <p class="timestamp">Востаннє оновлено: ще не оновлювалося</p>
+    </section>
+
+    <section class="session-stats" aria-live="polite">
+      <p>Усього дій за цей сеанс: <strong id="action-count">0</strong></p>
+    </section>
+
+    <footer>Нехай твоя дорога буде світлою ✨</footer>
+  </main>
+  <script src="script.js"></script>
+</body>
+</html>

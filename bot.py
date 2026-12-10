@@ -1,21 +1,12 @@
 import random
 import telebot
-from telebot.types import (
-    InlineKeyboardButton,
-    InlineKeyboardMarkup,
-    KeyboardButton,
-    ReplyKeyboardMarkup,
-    WebAppInfo,
-)
+from telebot.types import KeyboardButton, ReplyKeyboardMarkup
 from config import BOT_TOKEN
-
-WEB_APP_URL = "https://dmitrohudnak-prog.github.io/4A-Games/"
 
 bot = telebot.TeleBot(BOT_TOKEN)
 
 ADVICE_BUTTON = "Попросити пораду в дорогу"
 DIRECTION_BUTTON = "Запитати про напрямок"
-MINI_APP_BUTTON = "Відкрити міні-додаток"
 
 GUIDE_REPLIES = [
     "Туман розвіється, варто лише зробити перший крок у невідоме.",
@@ -87,10 +78,10 @@ HELP_TEXT = (
     "/inventory — перевірити спорядження у наплічнику\n"
     "/gift [ім'я] — передати талісман іншому мандрівнику\n"
     "/riddle — отримати загадку провідника\n"
-    "/dice — кинути кубик долі\n"
-    "/app — відкрити міні-додаток\n\n"
+    "/dice — кинути кубик долі\n\n"
     "Також ти можеш користуватися кнопками внизу або просто писати мені про свій настрій."
 )
+
 
 RIDDLES = [
     "Загадка: Я маю міста, але не маю будинків; маю гори, але не маю дерев; маю воду, але не маю риби. Що я?\n",
@@ -100,11 +91,10 @@ RIDDLES = [
     "Загадка: Вона буває залізною, водною, повітряною або звивистою лісовою. Вона нікуди не рухається, але саме по ній ми дістаємося до найвіддаленіших куточків світу. Що це?\n",
 ]
 
-
 def guide_menu():
     markup = ReplyKeyboardMarkup(resize_keyboard=True)
-    markup.add(KeyboardButton(ADVICE_BUTTON), KeyboardButton(DIRECTION_BUTTON))
-    markup.add(KeyboardButton(MINI_APP_BUTTON, web_app=WebAppInfo(url=WEB_APP_URL)))
+    markup.add(KeyboardButton(ADVICE_BUTTON))
+    markup.add(KeyboardButton(DIRECTION_BUTTON))
     return markup
 
 
@@ -177,8 +167,11 @@ def handle_gift(message):
 @bot.message_handler(commands=["riddle"])
 def handle_riddle(message):
     riddle = random.choice(RIDDLES)
-    bot.send_message(message.chat.id, riddle, reply_markup=guide_menu())
-
+    bot.send_message(
+        message.chat.id,
+        riddle,
+        reply_markup=guide_menu(),
+    )
 
 @bot.message_handler(commands=["dice"])
 def handle_dice(message):
@@ -190,20 +183,6 @@ def handle_dice(message):
     )
 
 
-@bot.message_handler(commands=["app"])
-def handle_app(message):
-    markup = InlineKeyboardMarkup()
-    markup.add(
-        InlineKeyboardButton(
-            text="Відкрити міні-додаток",
-            web_app=WebAppInfo(url=WEB_APP_URL),
-        )
-    )
-    bot.send_message(
-        message.chat.id,
-        "🗺️ Натисни кнопку нижче, щоб відкрити міні-додаток провідника:",
-        reply_markup=markup,
-    )
 
 
 @bot.message_handler(func=lambda message: True)
