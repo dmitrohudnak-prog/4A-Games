@@ -1,18 +1,26 @@
+
 import random
+import json
+import os
+import html
 import telebot
-from telebot.types import KeyboardButton, ReplyKeyboardMarkup
+from telebot.types import (
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    KeyboardButton,
+    ReplyKeyboardMarkup,
+    WebAppInfo,
+)
 from config import BOT_TOKEN
+
+WEB_APP_URL = "https://dmitrohudnak-prog.github.io/4A-Games/miniapp/index.html"
+INVENTORY_FILE = "inventory_data.json"
 
 bot = telebot.TeleBot(BOT_TOKEN)
 
 ADVICE_BUTTON = "Попросити пораду в дорогу"
 DIRECTION_BUTTON = "Запитати про напрямок"
-
-GUIDE_REPLIES = [
-    "Туман розвіється, варто лише зробити перший крок у невідоме.",
-    "Куди прямуєш сьогодні?",
-    "Зірки підказують, що шлях відкритий.",
-]
+MINI_APP_BUTTON = "Відкрити міні-додаток"
 
 ADVICE_REPLIES = [
     "Порада в дорогу: візьми з собою тишу. Вона підкаже більше, ніж будь-яка мапа.",
@@ -78,23 +86,67 @@ HELP_TEXT = (
     "/inventory — перевірити спорядження у наплічнику\n"
     "/gift [ім'я] — передати талісман іншому мандрівнику\n"
     "/riddle — отримати загадку провідника\n"
-    "/dice — кинути кубик долі\n\n"
+    "/dice — кинути кубик долі\n"
+    "/app — відкрити міні-додаток\n\n"
     "Також ти можеш користуватися кнопками внизу або просто писати мені про свій настрій."
 )
 
-
 RIDDLES = [
-    "Загадка: Я маю міста, але не маю будинків; маю гори, але не маю дерев; маю воду, але не маю риби. Що я?\n",
-    "Загадка: Я завжди показую шлях, хоча сам нікуди не ходжу. Без мене мандрівник легко заблукає, але я боюся великого шматка заліза. Що я?\n",
-    "Загадка: Чим більше ти їх робиш під час подорожі, тим більше залишаєш їх позаду себе. Що це?\n",
-    "Загадка: Я не маю ніг, але можу перенести тебе через океани та пустелі, не залишаючи затишного крісла. Хто я?\n",
-    "Загадка: Вона буває залізною, водною, повітряною або звивистою лісовою. Вона нікуди не рухається, але саме по ній ми дістаємося до найвіддаленіших куточків світу. Що це?\n",
+    "Загадка: Я маю міста, але не маю будинків; маю гори, але не маю дерев; маю воду, але не маю риби. Що я?",
+    "Загадка: Я завжди показую шлях, хоча сам нікуди не ходжу. Без мене мандрівник легко заблукає, але я боюся великого шматка заліза. Що я?",
+    "Загадка: Чим більше ти їх робиш під час подорожі, тим більше залишаєш їх позаду себе. Що це?",
+    "Загадка: Я не маю ніг, але можу перенести тебе через океани та пустелі, не залишаючи затишного крісла. Хто я?",
+    "Загадка: Вона буває залізною, водною, повітряною або звивистою лісовою. Вона нікуди не рухається, але саме по ній ми дістаємося до найвіддаленіших куточків світу. Що це?",
 ]
+
+
+def load_inventories():
+    if not os.path.exists(INVENTORY_FILE):
+        return {}
+
+    try:
+        with open(INVENTORY_FILE, "r", encoding="utf-8") as file:
+            data = json.load(file)
+
+        if not isinstance(data, dict):
+            return {}
+
+        result = {}
+
+        for user_id, items in data.items():
+            if isinstance(items, list):
+                result[str(user_id)] = [
+                    item.strip()
+                    for item in items
+                    if isinstance(item, str) and item.strip()
+                ]
+
+        return result
+
+    except (json.JSONDecodeError, OSError):
+        return {}
+
+
+inventories = load_inventories()
+
+
+def save_inventories():
+    temporary_file = INVENTORY_FILE + ".tmp"
+
+    with open(temporary_file, "w", encoding="utf-8") as file:
+        json.dump(inventories, file, ensure_ascii=False, indent=4)
+
+    os.replace(temporary_file, INVENTORY_FILE)
+
+
+def get_user_inventory(user_id):
+    return inventories.get(str(user_id), [])
+
 
 def guide_menu():
     markup = ReplyKeyboardMarkup(resize_keyboard=True)
-    markup.add(KeyboardButton(ADVICE_BUTTON))
-    markup.add(KeyboardButton(DIRECTION_BUTTON))
+    markup.add(KeyboardButton(ADVICE_BUTTON), KeyboardButton(DIRECTION_BUTTON))
+    markup.add(KeyboardButton(MINI_APP_BUTTON, web_app=WebAppInfo(url=WEB_APP_URL)))
     return markup
 
 
@@ -113,6 +165,7 @@ def get_mood_reply(text_lowered):
 @bot.message_handler(commands=["start"])
 def handle_start(message):
     user_name = message.from_user.first_name or "мандрівнику"
+
     bot.send_message(
         message.chat.id,
         START_TEXT.format(name=user_name),
@@ -122,12 +175,17 @@ def handle_start(message):
 
 @bot.message_handler(commands=["help"])
 def handle_help(message):
-    bot.send_message(message.chat.id, HELP_TEXT, reply_markup=guide_menu())
+    bot.send_message(
+        message.chat.id,
+        HELP_TEXT,
+        reply_markup=guide_menu(),
+    )
 
 
 @bot.message_handler(commands=["quest"])
 def handle_quest(message):
     quest = random.choice(QUESTS)
+
     bot.send_message(
         message.chat.id,
         f"🧭 Твоє завдання на сьогодні:\n{quest}",
@@ -137,24 +195,43 @@ def handle_quest(message):
 
 @bot.message_handler(commands=["inventory", "bag"])
 def handle_inventory(message):
-    bag = random.sample(ITEMS, 3)
-    items_formatted = "\n".join(f"• {item}" for item in bag)
+    items = get_user_inventory(message.from_user.id)
+
+    if not items:
+        bot.send_message(
+            message.chat.id,
+            "🎒 Твій наплічник поки порожній.\n\n"
+            "Відкрий Mini App, додай спорядження та натисни кнопку "
+            "«Надіслати спорядження в чат 🎒».",
+            reply_markup=guide_menu(),
+        )
+        return
+
+    items_formatted = "\n".join(
+        f"🎒 {html.escape(item)}" for item in items
+    )
+
     bot.send_message(
         message.chat.id,
-        f"🎒 Ти зазирнув у свій наплічник. Всередині лежать:\n{items_formatted}",
+        f"🎒 Твій наплічник:\n\n{items_formatted}\n\n"
+        f"📦 Усього предметів: {len(items)}",
         reply_markup=guide_menu(),
+        parse_mode="HTML",
     )
 
 
 @bot.message_handler(commands=["gift"])
 def handle_gift(message):
     parts = message.text.split(maxsplit=1)
+
     if len(parts) > 1:
-        recipient = parts[1]
+        recipient = html.escape(parts[1])
+
         bot.send_message(
             message.chat.id,
             f"🎁 Провідник передає магічний сувенір для {recipient}!",
             reply_markup=guide_menu(),
+            parse_mode="HTML",
         )
     else:
         bot.send_message(
@@ -167,15 +244,18 @@ def handle_gift(message):
 @bot.message_handler(commands=["riddle"])
 def handle_riddle(message):
     riddle = random.choice(RIDDLES)
+
     bot.send_message(
         message.chat.id,
         riddle,
         reply_markup=guide_menu(),
     )
 
+
 @bot.message_handler(commands=["dice"])
 def handle_dice(message):
     dice = random.randint(1, 6)
+
     bot.send_message(
         message.chat.id,
         f"🎲 Кубик долі показав: {dice}! Твоя удача зростає.",
@@ -183,6 +263,82 @@ def handle_dice(message):
     )
 
 
+@bot.message_handler(commands=["app"])
+def handle_app(message):
+    markup = InlineKeyboardMarkup()
+
+    markup.add(
+        InlineKeyboardButton(
+            text="Відкрити міні-додаток",
+            web_app=WebAppInfo(url=WEB_APP_URL),
+        )
+    )
+
+    bot.send_message(
+        message.chat.id,
+        "🗺️ Натисни кнопку нижче, щоб відкрити міні-додаток провідника:",
+        reply_markup=markup,
+    )
+
+
+@bot.message_handler(content_types=["web_app_data"])
+def handle_web_app_data(message):
+    try:
+        payload = json.loads(message.web_app_data.data)
+
+        if not isinstance(payload, dict):
+            raise ValueError("Некоректний формат даних")
+
+        if payload.get("type") != "inventory":
+            return
+
+        items = payload.get("items", [])
+
+        if not isinstance(items, list):
+            raise ValueError("Список предметів має бути масивом")
+
+        clean_items = []
+
+        for item in items:
+            if isinstance(item, str):
+                item = item.strip()
+
+                if item and len(item) <= 200:
+                    clean_items.append(item)
+
+        clean_items = clean_items[:100]
+
+        user_id = str(message.from_user.id)
+
+        inventories[user_id] = clean_items
+        save_inventories()
+
+        if clean_items:
+            formatted = "\n".join(
+                f"🎒 {html.escape(item)}" for item in clean_items
+            )
+
+            bot.send_message(
+                message.chat.id,
+                f"✅ Наплічник успішно оновлено!\n\n"
+                f"{formatted}\n\n"
+                f"📦 Усього предметів: {len(clean_items)}",
+                reply_markup=guide_menu(),
+                parse_mode="HTML",
+            )
+        else:
+            bot.send_message(
+                message.chat.id,
+                "✅ Наплічник оновлено. Зараз він порожній.",
+                reply_markup=guide_menu(),
+            )
+
+    except (json.JSONDecodeError, TypeError, ValueError, OSError):
+        bot.send_message(
+            message.chat.id,
+            "❌ Не вдалося отримати або зберегти наплічник. Спробуй ще раз.",
+            reply_markup=guide_menu(),
+        )
 
 
 @bot.message_handler(func=lambda message: True)
@@ -195,7 +351,8 @@ def handle_all_messages(message):
     if lowered in ("артефакт", "квест2026", "пароль"):
         bot.send_message(
             chat_id,
-            "✨ Ти вимовив таємне слово! Туман розступається, відкриваючи приховану стежку стародавніх мандрівників...",
+            "✨ Ти вимовив таємне слово! Туман розступається, "
+            "відкриваючи приховану стежку стародавніх мандрівників...",
             reply_markup=guide_menu(),
         )
         return
@@ -209,14 +366,24 @@ def handle_all_messages(message):
         return
 
     mood_answer = get_mood_reply(lowered)
+
     if mood_answer:
-        bot.send_message(chat_id, mood_answer, reply_markup=guide_menu())
+        bot.send_message(
+            chat_id,
+            mood_answer,
+            reply_markup=guide_menu(),
+        )
         return
 
     default_text = random.choice(DEFAULT_REPLIES).format(name=user_name)
-    bot.send_message(chat_id, default_text, reply_markup=guide_menu())
+
+    bot.send_message(
+        chat_id,
+        default_text,
+        reply_markup=guide_menu(),
+    )
 
 
 if __name__ == "__main__":
     print("Бот успішно запущений і слухає повідомлення...")
-    bot.polling(skip_pending=True)
+    bot.infinity_polling(skip_pending=True)
