@@ -409,3 +409,5 @@ if (currentQuest) {
 updateStats();
 renderInventory();
 renderHistory();
+currentInventory = [...saved.inventory];
+updateMainButton();
