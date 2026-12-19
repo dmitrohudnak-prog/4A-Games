@@ -280,10 +280,10 @@ def handle_app(message):
         reply_markup=markup,
     )
 
-
-@bot.message_handler(content_types=["web_app_data"])
+@bot.message_handler(content_types=["web_app_data"], func=lambda message: True)
 def handle_web_app_data(message):
     try:
+        print("ОТРИМАНО WEB_APP_DATA:", message.web_app_data.data)
         payload = json.loads(message.web_app_data.data)
 
         if not isinstance(payload, dict):
