@@ -115,6 +115,8 @@ HELP_TEXT = (
     "/start — почати подорож і привітатися\n"
     "/help — показати список усіх команд\n"
     "/quest — отримати нове завдання в дорогу\n"
+    "/cancel — скасувати активний квест\n"
+    "/reset — скинути прогрес мандрівника\n"
     "/inventory — перевірити спорядження у наплічнику\n"
     "/progress — переглянути прогрес мандрівника\n"
     "/gift [ім'я] — передати талісман іншому мандрівнику\n"
@@ -249,6 +251,44 @@ def handle_quest(message):
     )
 
 
+@bot.message_handler(commands=["cancel"])
+def handle_cancel(message):
+    record = get_or_create_user(users_data, message)
+    if record["current_quest"]:
+        record["current_quest"] = None
+        record["state"] = "idle"
+        save_users_data(users_data)
+        response = "🚫 Активний квест скасовано."
+    else:
+        response = "ℹ️ У тебе немає активного квесту."
+
+    bot.send_message(
+        message.chat.id,
+        response,
+        reply_markup=guide_menu(),
+    )
+
+
+@bot.message_handler(commands=["reset"])
+def handle_reset(message):
+    user_id = str(message.from_user.id)
+    record = get_or_create_user(users_data, message)
+    record["completed_quests"] = 0
+    record["current_quest"] = None
+    record["state"] = "idle"
+    record["inventory"] = []
+
+    inventories[user_id] = []
+    save_inventories()
+    save_users_data(users_data)
+
+    bot.send_message(
+        message.chat.id,
+        "🔄 Прогрес скинуто: квести й наплічник тепер порожні.",
+        reply_markup=guide_menu(),
+    )
+
+
 @bot.message_handler(commands=["inventory", "bag"])
 def handle_inventory(message):
     items = get_user_inventory(message.from_user.id)
@@ -292,10 +332,19 @@ def handle_progress(message):
     else:
         quest_status = "🧭 Активного квесту немає.\n"
 
+    completed_quests = record["completed_quests"]
+    if completed_quests <= 2:
+        rank = "Новачок"
+    elif completed_quests <= 5:
+        rank = "Досвідчений"
+    else:
+        rank = "Легенда квестів!"
+
     save_users_data(users_data)
     text = (
         f"📊 Прогрес мандрівника {record['first_name']}:\n"
         f"🏆 Виконано квестів: {record['completed_quests']}\n"
+        f"🏅 Ранг: {rank}\n"
         f"{quest_status}"
         f"🎒 Наплічник:\n{items_str}"
     )
