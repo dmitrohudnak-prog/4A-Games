@@ -318,8 +318,9 @@ $("quest-button").addEventListener("click", () => {
 $("complete-quest-button").addEventListener("click", () => {
     if (!currentQuest) return;
 
+    const completedTask = currentQuest;
     saved.completed++;
-    saved.history.unshift(currentQuest);
+    saved.history.unshift(completedTask);
     currentQuest = null;
 
     $("quest-text").textContent =
@@ -333,6 +334,13 @@ $("complete-quest-button").addEventListener("click", () => {
     save();
     renderHistory();
     updateTimestamp($("complete-quest-button").closest(".card"));
+
+    if (tg) {
+        tg.sendData(JSON.stringify({
+            type: "quest",
+            task: completedTask
+        }));
+    }
 });
 
 $("advice-button").addEventListener("click", () => {

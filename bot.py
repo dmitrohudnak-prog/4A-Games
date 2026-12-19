@@ -13,6 +13,38 @@ from telebot.types import (
 )
 from config import BOT_TOKEN
 
+USERS_DATA_FILE = "users_data.json"
+
+
+def load_users_data():
+    try:
+        with open(USERS_DATA_FILE, "r", encoding="utf-8") as file:
+            return json.load(file)
+    except FileNotFoundError:
+        return {}
+
+
+def save_users_data(users_data):
+    with open(USERS_DATA_FILE, "w", encoding="utf-8") as file:
+        json.dump(users_data, file, ensure_ascii=False, indent=2)
+
+
+users_data = load_users_data()
+
+
+def get_or_create_user(users_data, message):
+    user_id = str(message.from_user.id)
+    if user_id not in users_data:
+        users_data[user_id] = {
+            "first_name": message.from_user.first_name or "мандрівнику",
+            "state": "idle",
+            "completed_quests": 0,
+            "current_quest": None,
+            "inventory": [],
+        }
+    return users_data[user_id]
+
+
 WEB_APP_URL = "https://dmitrohudnak-prog.github.io/4A-Games/miniapp/index.html"
 INVENTORY_FILE = "inventory_data.json"
 
@@ -36,7 +68,7 @@ DIRECTION_REPLIES = [
     "Якщо не знаєш, куди йти, зроби крок у бік світла, яке ще не згасло.",
 ]
 
-DEFAULT_REPLIES = [
+GUIDE_REPLIES = [
     "Цікаві слова, {name}. Розкажи більше або обери дію в меню.",
     "Вітер доносить твої думки, {name}, але шлях поки неясний. Куди рушимо далі?",
     "Я уважно слухаю тебе, {name}. Якщо потрібна порада чи напрямок — просто натисни кнопку.",
@@ -55,7 +87,7 @@ MOOD_REPLIES = {
     "самотність": "Самотність — не порожнеча. Це тиша, в якій чути власний крок.",
 }
 
-QUESTS = [
+QUEST_TASKS = [
     "Знайти Дзеркальне озеро в Туманній долині та зазирнути у його води.",
     "Розпалити сигнальне вогнище на вершині Вітряного хребта.",
     "Відшукати старий ліхтар, залишений попереднім мандрівником біля перехрестя.",
@@ -84,6 +116,7 @@ HELP_TEXT = (
     "/help — показати список усіх команд\n"
     "/quest — отримати нове завдання в дорогу\n"
     "/inventory — перевірити спорядження у наплічнику\n"
+    "/progress — переглянути прогрес мандрівника\n"
     "/gift [ім'я] — передати талісман іншому мандрівнику\n"
     "/riddle — отримати загадку провідника\n"
     "/dice — кинути кубик долі\n"
@@ -165,10 +198,28 @@ def get_mood_reply(text_lowered):
 @bot.message_handler(commands=["start"])
 def handle_start(message):
     user_name = message.from_user.first_name or "мандрівнику"
+    record = get_or_create_user(users_data, message)
+
+    if not record["inventory"]:
+        legacy_inventory = get_user_inventory(message.from_user.id)
+        if legacy_inventory:
+            record["inventory"] = legacy_inventory
+
+    if record["completed_quests"] > 0 or record["inventory"]:
+        response = (
+            f"З поверненням, {user_name}! 🗺️\n"
+            f"Виконано завдань: {record['completed_quests']}. "
+            f"Предметів у наплічнику: {len(record['inventory'])}.\n\n"
+            "Обери наступну дію в меню або поділись думкою."
+        )
+    else:
+        response = START_TEXT.format(name=user_name)
+
+    save_users_data(users_data)
 
     bot.send_message(
         message.chat.id,
-        START_TEXT.format(name=user_name),
+        response,
         reply_markup=guide_menu(),
     )
 
@@ -184,11 +235,16 @@ def handle_help(message):
 
 @bot.message_handler(commands=["quest"])
 def handle_quest(message):
-    quest = random.choice(QUESTS)
+    record = get_or_create_user(users_data, message)
+    quest = random.choice(QUEST_TASKS)
+    record["current_quest"] = quest
+    record["state"] = "waiting_for_report"
+    save_users_data(users_data)
 
     bot.send_message(
         message.chat.id,
-        f"🧭 Твоє завдання на сьогодні:\n{quest}",
+        f"🧭 Твоє завдання на сьогодні:\n{quest}\n\n"
+        "Надішли звіт про виконання, щоб зарахувати квест.",
         reply_markup=guide_menu(),
     )
 
@@ -217,6 +273,36 @@ def handle_inventory(message):
         f"📦 Усього предметів: {len(items)}",
         reply_markup=guide_menu(),
         parse_mode="HTML",
+    )
+
+
+@bot.message_handler(commands=["progress"])
+def handle_progress(message):
+    record = get_or_create_user(users_data, message)
+    if not record["inventory"]:
+        record["inventory"] = get_user_inventory(message.from_user.id)
+
+    if record["inventory"]:
+        items_str = "\n".join(f"- {item}" for item in record["inventory"])
+    else:
+        items_str = "поки порожньо"
+
+    if record["current_quest"]:
+        quest_status = f"🧭 Поточний квест: {record['current_quest']}\n"
+    else:
+        quest_status = "🧭 Активного квесту немає.\n"
+
+    save_users_data(users_data)
+    text = (
+        f"📊 Прогрес мандрівника {record['first_name']}:\n"
+        f"🏆 Виконано квестів: {record['completed_quests']}\n"
+        f"{quest_status}"
+        f"🎒 Наплічник:\n{items_str}"
+    )
+    bot.send_message(
+        message.chat.id,
+        text,
+        reply_markup=guide_menu(),
     )
 
 
@@ -289,54 +375,71 @@ def handle_web_app_data(message):
         if not isinstance(payload, dict):
             raise ValueError("Некоректний формат даних")
 
-        if payload.get("type") != "inventory":
-            return
+        record = get_or_create_user(users_data, message)
+        payload_type = payload.get("type")
 
-        items = payload.get("items", [])
+        if payload_type == "quest":
+            task = payload.get("task", "")
+            if not isinstance(task, str):
+                raise ValueError("Назва завдання має бути текстом")
 
-        if not isinstance(items, list):
-            raise ValueError("Список предметів має бути масивом")
-
-        clean_items = []
-
-        for item in items:
-            if isinstance(item, str):
-                item = item.strip()
-
-                if item and len(item) <= 200:
-                    clean_items.append(item)
-
-        clean_items = clean_items[:100]
-
-        user_id = str(message.from_user.id)
-
-        inventories[user_id] = clean_items
-        save_inventories()
-
-        if clean_items:
-            formatted = "\n".join(
-                f"🎒 {html.escape(item)}" for item in clean_items
+            record["completed_quests"] += 1
+            record["current_quest"] = None
+            record["state"] = "idle"
+            response = (
+                "✅ Вибір із застосунку отримано!\n"
+                f"«{task}» зараховано до виконаних завдань."
             )
+        elif payload_type == "inventory":
+            items = payload.get("items", [])
+            if not isinstance(items, list):
+                raise ValueError("Список предметів має бути масивом")
 
-            bot.send_message(
-                message.chat.id,
-                f"✅ Наплічник успішно оновлено!\n\n"
-                f"{formatted}\n\n"
-                f"📦 Усього предметів: {len(clean_items)}",
-                reply_markup=guide_menu(),
-                parse_mode="HTML",
-            )
+            clean_items = []
+            for item in items:
+                if isinstance(item, str):
+                    item = item.strip()
+                    if item and len(item) <= 200 and item not in clean_items:
+                        clean_items.append(item)
+
+            clean_items = clean_items[:100]
+            if not record["inventory"]:
+                record["inventory"] = get_user_inventory(message.from_user.id)
+
+            for item in clean_items:
+                if item not in record["inventory"]:
+                    record["inventory"].append(item)
+
+            user_id = str(message.from_user.id)
+            inventories[user_id] = record["inventory"]
+            save_inventories()
+
+            if record["inventory"]:
+                formatted = "\n".join(
+                    f"🎒 {item}" for item in record["inventory"]
+                )
+                response = (
+                    "✅ Наплічник успішно оновлено!\n\n"
+                    f"{formatted}\n\n"
+                    f"📦 Усього предметів: {len(record['inventory'])}"
+                )
+            else:
+                response = "✅ Наплічник оновлено. Зараз він порожній."
         else:
-            bot.send_message(
-                message.chat.id,
-                "✅ Наплічник оновлено. Зараз він порожній.",
-                reply_markup=guide_menu(),
-            )
+            response = "Отримано невідомий тип даних із застосунку."
+
+        save_users_data(users_data)
+        bot.send_message(
+            message.chat.id,
+            response,
+            reply_markup=guide_menu(),
+        )
 
     except (json.JSONDecodeError, TypeError, ValueError, OSError):
         bot.send_message(
             message.chat.id,
-            "❌ Не вдалося отримати або зберегти наплічник. Спробуй ще раз.",
+            "❌ Не вдалося отримати або зберегти дані з міні-додатку. "
+            "Спробуй ще раз.",
             reply_markup=guide_menu(),
         )
 
@@ -347,6 +450,21 @@ def handle_all_messages(message):
     text = (message.text or "").strip()
     lowered = text.lower()
     user_name = message.from_user.first_name or "мандрівнику"
+    record = get_or_create_user(users_data, message)
+
+    if record["state"] == "waiting_for_report" and record["current_quest"]:
+        completed_quest = record["current_quest"]
+        record["completed_quests"] += 1
+        record["current_quest"] = None
+        record["state"] = "idle"
+        save_users_data(users_data)
+        bot.send_message(
+            chat_id,
+            f"✅ Звіт прийнято! Завдання «{completed_quest}» зараховано.\n"
+            f"Усього виконано завдань: {record['completed_quests']}.",
+            reply_markup=guide_menu(),
+        )
+        return
 
     if lowered in ("артефакт", "квест2026", "пароль"):
         bot.send_message(
@@ -375,7 +493,7 @@ def handle_all_messages(message):
         )
         return
 
-    default_text = random.choice(DEFAULT_REPLIES).format(name=user_name)
+    default_text = random.choice(GUIDE_REPLIES).format(name=user_name)
 
     bot.send_message(
         chat_id,
