@@ -12,7 +12,17 @@ from telebot.types import (
     ReplyKeyboardMarkup,
     WebAppInfo,
 )
-from config import BOT_TOKEN
+import os
+from dotenv import load_dotenv
+
+load_dotenv()
+
+BOT_TOKEN = os.getenv("BOT_TOKEN")
+if not BOT_TOKEN:
+    raise RuntimeError(
+        "❌ Не знайдено BOT_TOKEN! Перевір, що файл .env існує в папці проєкту "
+        "і містить рядок виду: BOT_TOKEN=твій_токен"
+    )
 
 USERS_DATA_FILE = "users_data.json"
 
