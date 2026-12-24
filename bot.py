@@ -12,19 +12,18 @@ from telebot.types import (
     ReplyKeyboardMarkup,
     WebAppInfo,
 )
-import os
-from dotenv import load_dotenv
+from settings import (
+    BOT_TOKEN,
+    MINIAPP_URL,
+    USERS_DATA_FILE,
+    BOT_MODE,
+    mask_token,
+)
 
-load_dotenv()
+WEB_APP_URL = MINIAPP_URL or "https://dmitrohudnak-prog.github.io/4A-Games/miniapp/index.html"
 
-BOT_TOKEN = os.getenv("BOT_TOKEN")
-if not BOT_TOKEN:
-    raise RuntimeError(
-        "❌ Не знайдено BOT_TOKEN! Перевір, що файл .env існує в папці проєкту "
-        "і містить рядок виду: BOT_TOKEN=твій_токен"
-    )
-
-USERS_DATA_FILE = "users_data.json"
+if BOT_MODE not in ("dev", "prod"):
+    raise RuntimeError("❌ BOT_MODE може бути лише 'dev' або 'prod'.")
 
 
 def load_users_data():
@@ -77,7 +76,6 @@ def complete_quest(record, task):
     record["state"] = "idle"
 
 
-WEB_APP_URL = "https://dmitrohudnak-prog.github.io/4A-Games/miniapp/index.html"
 INVENTORY_FILE = "inventory_data.json"
 
 bot = telebot.TeleBot(BOT_TOKEN)
@@ -285,6 +283,9 @@ def handle_start(message):
         )
     else:
         response = START_TEXT.format(name=user_name)
+
+    if BOT_MODE == "dev":
+        response = "[DEV] " + response
 
     save_users_data(users_data)
 
@@ -708,5 +709,6 @@ def handle_all_messages(message):
 
 
 if __name__ == "__main__":
+    print(f"BOT_TOKEN={mask_token(BOT_TOKEN)}")
     print("Бот успішно запущений і слухає повідомлення...")
     bot.infinity_polling(skip_pending=True)
