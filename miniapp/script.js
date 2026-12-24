@@ -67,23 +67,31 @@ function randomItem(items) {
     return items[Math.floor(Math.random() * items.length)];
 }
 
-function loadSave() {
-    try {
-        const data = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
+function normalizeSave(data) {
+    return {
+        completed: Number.isInteger(data.completed) ? data.completed : 0,
+        inventory: Array.isArray(data.inventory) ? data.inventory : [],
+        history: Array.isArray(data.history) ? data.history : [],
+        currentQuest: typeof data.currentQuest === "string" ? data.currentQuest : null
+    };
+}
 
-        return {
-            completed: Number.isInteger(data.completed) ? data.completed : 0,
-            inventory: Array.isArray(data.inventory) ? data.inventory : [],
-            history: Array.isArray(data.history) ? data.history : [],
-            currentQuest: typeof data.currentQuest === "string" ? data.currentQuest : null
-        };
-    } catch {
-        return {
-            completed: 0,
-            inventory: [],
-            history: [],
-            currentQuest: null
-        };
+function loadSave() {
+    const profile = new URLSearchParams(window.location.search).get("profile");
+
+    if (profile) {
+        try {
+            return normalizeSave(JSON.parse(profile));
+        } catch (error) {
+            console.error(error);
+        }
+    }
+
+    try {
+        return normalizeSave(JSON.parse(localStorage.getItem(STORAGE_KEY)) || {});
+    } catch (error) {
+        console.error(error);
+        return normalizeSave({});
     }
 }
 
@@ -307,12 +315,19 @@ $("quest-button").addEventListener("click", () => {
 
     $("quest-text").textContent = currentQuest;
     $("quest-status").textContent =
-        "Коли завершиш завдання, натисни «Я виконав».";
+        "Завдання синхронізується з ботом. Відкрий застосунок знову, щоб продовжити.";
 
     $("complete-quest-button").disabled = false;
 
     save();
     updateTimestamp($("quest-button").closest(".card"));
+
+    if (tg) {
+        tg.sendData(JSON.stringify({
+            type: "quest_started",
+            task: currentQuest
+        }));
+    }
 });
 
 $("complete-quest-button").addEventListener("click", () => {
@@ -337,7 +352,7 @@ $("complete-quest-button").addEventListener("click", () => {
 
     if (tg) {
         tg.sendData(JSON.stringify({
-            type: "quest",
+            type: "quest_completed",
             task: completedTask
         }));
     }
@@ -414,7 +429,7 @@ if (currentQuest) {
     $("complete-quest-button").disabled = false;
 }
 
-updateStats();
+save();
 renderInventory();
 renderHistory();
 currentInventory = [...saved.inventory];

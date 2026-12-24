@@ -3,6 +3,7 @@ import random
 import json
 import os
 import html
+from urllib.parse import quote
 import telebot
 from telebot.types import (
     InlineKeyboardButton,
@@ -40,9 +41,30 @@ def get_or_create_user(users_data, message):
             "state": "idle",
             "completed_quests": 0,
             "current_quest": None,
+            "quest_history": [],
             "inventory": [],
+            "solved_riddles": 0,
+            "riddle_attempts": {},
         }
-    return users_data[user_id]
+    record = users_data[user_id]
+    record.setdefault("quest_history", [])
+    record.setdefault("solved_riddles", 0)
+    record.setdefault("riddle_attempts", {})
+    record["riddle_attempts"] = {
+        str(key): value
+        for key, value in record["riddle_attempts"].items()
+        if isinstance(value, int)
+    }
+    return record
+
+
+def complete_quest(record, task):
+    record["completed_quests"] += 1
+    history = record.setdefault("quest_history", [])
+    history.insert(0, task)
+    del history[20:]
+    record["current_quest"] = None
+    record["state"] = "idle"
 
 
 WEB_APP_URL = "https://dmitrohudnak-prog.github.io/4A-Games/miniapp/index.html"
@@ -127,11 +149,31 @@ HELP_TEXT = (
 )
 
 RIDDLES = [
-    "Загадка: Я маю міста, але не маю будинків; маю гори, але не маю дерев; маю воду, але не маю риби. Що я?",
-    "Загадка: Я завжди показую шлях, хоча сам нікуди не ходжу. Без мене мандрівник легко заблукає, але я боюся великого шматка заліза. Що я?",
-    "Загадка: Чим більше ти їх робиш під час подорожі, тим більше залишаєш їх позаду себе. Що це?",
-    "Загадка: Я не маю ніг, але можу перенести тебе через океани та пустелі, не залишаючи затишного крісла. Хто я?",
-    "Загадка: Вона буває залізною, водною, повітряною або звивистою лісовою. Вона нікуди не рухається, але саме по ній ми дістаємося до найвіддаленіших куточків світу. Що це?",
+    {
+        "question": "Я маю міста, але не маю будинків; маю гори, але не маю дерев; маю воду, але не маю риби. Що я?",
+        "answer": "мапа",
+        "accepted_answers": ["мапа", "карта", "географічна карта"],
+    },
+    {
+        "question": "Я завжди показую шлях, хоча сам нікуди не ходжу. Без мене мандрівник легко заблукає, але я боюся великого шматка заліза. Що я?",
+        "answer": "компас",
+        "accepted_answers": ["компас", "магнітний компас"],
+    },
+    {
+        "question": "Чим більше ти їх робиш під час подорожі, тим більше залишаєш їх позаду себе. Що це?",
+        "answer": "кроки",
+        "accepted_answers": ["кроки", "крок", "следи", "сліди"],
+    },
+    {
+        "question": "Я не маю ніг, але можу перенести тебе через океани та пустелі, не залишаючи затишного крісла. Хто я?",
+        "answer": "уяву",
+        "accepted_answers": ["уява", "уяву", "фантазія", "думка"],
+    },
+    {
+        "question": "Вона буває залізною, водною, повітряною або звивистою лісовою. Вона нікуди не рухається, але саме по ній ми дістаємося до найвіддаленіших куточків світу. Що це?",
+        "answer": "дорога",
+        "accepted_answers": ["дорога", "шлях", "тропинка", "стежка"],
+    },
 ]
 
 
@@ -165,6 +207,18 @@ def load_inventories():
 inventories = load_inventories()
 
 
+def get_web_app_url(user_id):
+    user_id = str(user_id)
+    record = users_data.get(user_id, {})
+    profile = {
+        "completed": record.get("completed_quests", 0),
+        "currentQuest": record.get("current_quest"),
+        "history": record.get("quest_history", []),
+        "inventory": record.get("inventory") or inventories.get(user_id, []),
+    }
+    return f"{WEB_APP_URL}?profile={quote(json.dumps(profile, ensure_ascii=False), safe='')}"
+
+
 def save_inventories():
     temporary_file = INVENTORY_FILE + ".tmp"
 
@@ -178,16 +232,21 @@ def get_user_inventory(user_id):
     return inventories.get(str(user_id), [])
 
 
-def guide_menu():
+def guide_menu(user_id):
     markup = ReplyKeyboardMarkup(resize_keyboard=True)
     markup.add(KeyboardButton(ADVICE_BUTTON), KeyboardButton(DIRECTION_BUTTON))
-    markup.add(KeyboardButton(MINI_APP_BUTTON, web_app=WebAppInfo(url=WEB_APP_URL)))
+    markup.add(
+        KeyboardButton(
+            MINI_APP_BUTTON,
+            web_app=WebAppInfo(url=get_web_app_url(user_id)),
+        )
+    )
     return markup
 
 
-def send_guide_reply(chat_id, replies):
+def send_guide_reply(chat_id, replies, user_id):
     reply = random.choice(replies)
-    bot.send_message(chat_id, reply, reply_markup=guide_menu())
+    bot.send_message(chat_id, reply, reply_markup=guide_menu(user_id))
 
 
 def get_mood_reply(text_lowered):
@@ -222,7 +281,7 @@ def handle_start(message):
     bot.send_message(
         message.chat.id,
         response,
-        reply_markup=guide_menu(),
+        reply_markup=guide_menu(message.from_user.id),
     )
 
 
@@ -231,7 +290,7 @@ def handle_help(message):
     bot.send_message(
         message.chat.id,
         HELP_TEXT,
-        reply_markup=guide_menu(),
+        reply_markup=guide_menu(message.from_user.id),
     )
 
 
@@ -247,7 +306,7 @@ def handle_quest(message):
         message.chat.id,
         f"🧭 Твоє завдання на сьогодні:\n{quest}\n\n"
         "Надішли звіт про виконання, щоб зарахувати квест.",
-        reply_markup=guide_menu(),
+        reply_markup=guide_menu(message.from_user.id),
     )
 
 
@@ -265,7 +324,7 @@ def handle_cancel(message):
     bot.send_message(
         message.chat.id,
         response,
-        reply_markup=guide_menu(),
+        reply_markup=guide_menu(message.from_user.id),
     )
 
 
@@ -275,8 +334,11 @@ def handle_reset(message):
     record = get_or_create_user(users_data, message)
     record["completed_quests"] = 0
     record["current_quest"] = None
+    record["quest_history"] = []
     record["state"] = "idle"
     record["inventory"] = []
+    record["solved_riddles"] = 0
+    record["riddle_attempts"] = {}
 
     inventories[user_id] = []
     save_inventories()
@@ -285,7 +347,7 @@ def handle_reset(message):
     bot.send_message(
         message.chat.id,
         "🔄 Прогрес скинуто: квести й наплічник тепер порожні.",
-        reply_markup=guide_menu(),
+        reply_markup=guide_menu(message.from_user.id),
     )
 
 
@@ -299,7 +361,7 @@ def handle_inventory(message):
             "🎒 Твій наплічник поки порожній.\n\n"
             "Відкрий Mini App, додай спорядження та натисни кнопку "
             "«Надіслати спорядження в чат 🎒».",
-            reply_markup=guide_menu(),
+            reply_markup=guide_menu(message.from_user.id),
         )
         return
 
@@ -311,7 +373,7 @@ def handle_inventory(message):
         message.chat.id,
         f"🎒 Твій наплічник:\n\n{items_formatted}\n\n"
         f"📦 Усього предметів: {len(items)}",
-        reply_markup=guide_menu(),
+        reply_markup=guide_menu(message.from_user.id),
         parse_mode="HTML",
     )
 
@@ -332,6 +394,14 @@ def handle_progress(message):
     else:
         quest_status = "🧭 Активного квесту немає.\n"
 
+    if record["quest_history"]:
+        completed_history = "\n".join(
+            f"- {quest}" for quest in record["quest_history"][:5]
+        )
+        history_status = f"📜 Останні виконані квести:\n{completed_history}\n"
+    else:
+        history_status = ""
+
     completed_quests = record["completed_quests"]
     if completed_quests <= 2:
         rank = "Новачок"
@@ -344,14 +414,16 @@ def handle_progress(message):
     text = (
         f"📊 Прогрес мандрівника {record['first_name']}:\n"
         f"🏆 Виконано квестів: {record['completed_quests']}\n"
+        f"🧩 Розгадано загадок: {record['solved_riddles']}\n"
         f"🏅 Ранг: {rank}\n"
         f"{quest_status}"
+        f"{history_status}"
         f"🎒 Наплічник:\n{items_str}"
     )
     bot.send_message(
         message.chat.id,
         text,
-        reply_markup=guide_menu(),
+        reply_markup=guide_menu(message.from_user.id),
     )
 
 
@@ -365,25 +437,33 @@ def handle_gift(message):
         bot.send_message(
             message.chat.id,
             f"🎁 Провідник передає магічний сувенір для {recipient}!",
-            reply_markup=guide_menu(),
+            reply_markup=guide_menu(message.from_user.id),
             parse_mode="HTML",
         )
     else:
         bot.send_message(
             message.chat.id,
             "Вкажи ім'я мандрівника після команди. Наприклад: /gift Олена",
-            reply_markup=guide_menu(),
+            reply_markup=guide_menu(message.from_user.id),
         )
 
 
 @bot.message_handler(commands=["riddle"])
 def handle_riddle(message):
+    record = get_or_create_user(users_data, message)
     riddle = random.choice(RIDDLES)
+    user_id = str(message.from_user.id)
+
+    record["current_riddle"] = riddle
+    record["state"] = "waiting_for_riddle_answer"
+    record["riddle_attempts"].setdefault(user_id, 0)
+    save_users_data(users_data)
 
     bot.send_message(
         message.chat.id,
-        riddle,
-        reply_markup=guide_menu(),
+        f"🧩 {riddle['question']}\n\n"
+        "Надішли свою відповідь одним словом або фразою.",
+        reply_markup=guide_menu(message.from_user.id),
     )
 
 
@@ -394,25 +474,16 @@ def handle_dice(message):
     bot.send_message(
         message.chat.id,
         f"🎲 Кубик долі показав: {dice}! Твоя удача зростає.",
-        reply_markup=guide_menu(),
+        reply_markup=guide_menu(message.from_user.id),
     )
 
 
 @bot.message_handler(commands=["app"])
 def handle_app(message):
-    markup = InlineKeyboardMarkup()
-
-    markup.add(
-        InlineKeyboardButton(
-            text="Відкрити міні-додаток",
-            web_app=WebAppInfo(url=WEB_APP_URL),
-        )
-    )
-
     bot.send_message(
         message.chat.id,
-        "🗺️ Натисни кнопку нижче, щоб відкрити міні-додаток провідника:",
-        reply_markup=markup,
+        "🗺️ Відкрий міні-додаток кнопкою в меню нижче:",
+        reply_markup=guide_menu(message.from_user.id),
     )
 
 @bot.message_handler(content_types=["web_app_data"], func=lambda message: True)
@@ -427,18 +498,38 @@ def handle_web_app_data(message):
         record = get_or_create_user(users_data, message)
         payload_type = payload.get("type")
 
-        if payload_type == "quest":
+        if payload_type in ("quest_started", "quest_completed", "quest"):
             task = payload.get("task", "")
             if not isinstance(task, str):
                 raise ValueError("Назва завдання має бути текстом")
+            task = task.strip()
+            if not task or len(task) > 200:
+                raise ValueError("Некоректна назва завдання")
 
-            record["completed_quests"] += 1
-            record["current_quest"] = None
-            record["state"] = "idle"
-            response = (
-                "✅ Вибір із застосунку отримано!\n"
-                f"«{task}» зараховано до виконаних завдань."
-            )
+            if payload_type == "quest_started":
+                record["current_quest"] = task
+                record["state"] = "waiting_for_report"
+                response = f"🧭 Квест збережено в прогресі:\n{task}"
+            elif payload_type == "quest_completed" and (
+                record["state"] != "waiting_for_report"
+                or record["current_quest"] != task
+            ):
+                response = (
+                    "⚠️ Цей квест уже не активний у профілі. "
+                    "Відкрий Mini App ще раз, щоб синхронізувати його."
+                )
+            elif record["current_quest"] and record["current_quest"] != task:
+                response = (
+                    "⚠️ Цей квест відрізняється від активного в профілі. "
+                    "Відкрий Mini App ще раз, щоб синхронізувати його."
+                )
+            else:
+                complete_quest(record, task)
+                response = (
+                    "✅ Вибір із застосунку отримано!\n"
+                    f"«{task}» зараховано до виконаних завдань. "
+                    f"Усього: {record['completed_quests']}."
+                )
         elif payload_type == "inventory":
             items = payload.get("items", [])
             if not isinstance(items, list):
@@ -481,7 +572,7 @@ def handle_web_app_data(message):
         bot.send_message(
             message.chat.id,
             response,
-            reply_markup=guide_menu(),
+            reply_markup=guide_menu(message.from_user.id),
         )
 
     except (json.JSONDecodeError, TypeError, ValueError, OSError):
@@ -489,7 +580,7 @@ def handle_web_app_data(message):
             message.chat.id,
             "❌ Не вдалося отримати або зберегти дані з міні-додатку. "
             "Спробуй ще раз.",
-            reply_markup=guide_menu(),
+            reply_markup=guide_menu(message.from_user.id),
         )
 
 
@@ -501,17 +592,72 @@ def handle_all_messages(message):
     user_name = message.from_user.first_name or "мандрівнику"
     record = get_or_create_user(users_data, message)
 
+    if record["state"] == "waiting_for_riddle_answer":
+        riddle = record.get("current_riddle")
+        user_id = str(message.from_user.id)
+
+        if isinstance(riddle, dict):
+            accepted_answers = riddle.get("accepted_answers", [])
+            answer = riddle.get("answer", "")
+            if accepted_answers:
+                accepted_answers = [str(item).strip().lower() for item in accepted_answers]
+            elif answer:
+                accepted_answers = [str(answer).strip().lower()]
+
+            normalized_answer = lowered.strip(".,!?;:\" ")
+
+            if normalized_answer in accepted_answers:
+                record["solved_riddles"] += 1
+                record["riddle_attempts"][user_id] = 0
+                record["state"] = "idle"
+                record["current_riddle"] = None
+                save_users_data(users_data)
+                bot.send_message(
+                    chat_id,
+                    f"✅ Правильно! Загадку розгадано.\n"
+                    f"Всього розгаданих загадок: {record['solved_riddles']}.",
+                    reply_markup=guide_menu(message.from_user.id),
+                )
+                return
+
+            record["riddle_attempts"][user_id] = (
+                record["riddle_attempts"].get(user_id, 0) + 1
+            )
+            attempts = record["riddle_attempts"][user_id]
+
+            if attempts >= 3:
+                correct_answer = riddle.get("answer", "невідома")
+                record["riddle_attempts"][user_id] = 0
+                record["state"] = "idle"
+                record["current_riddle"] = None
+                save_users_data(users_data)
+                bot.send_message(
+                    chat_id,
+                    f"❌ Спроби вичерпано. Правильна відповідь: «{correct_answer}».",
+                    reply_markup=guide_menu(message.from_user.id),
+                )
+            else:
+                save_users_data(users_data)
+                bot.send_message(
+                    chat_id,
+                    f"❌ Ні, спробуй ще раз. Залишилось спроб: {3 - attempts}.",
+                    reply_markup=guide_menu(message.from_user.id),
+                )
+            return
+
+        record["state"] = "idle"
+        record["current_riddle"] = None
+        save_users_data(users_data)
+
     if record["state"] == "waiting_for_report" and record["current_quest"]:
         completed_quest = record["current_quest"]
-        record["completed_quests"] += 1
-        record["current_quest"] = None
-        record["state"] = "idle"
+        complete_quest(record, completed_quest)
         save_users_data(users_data)
         bot.send_message(
             chat_id,
             f"✅ Звіт прийнято! Завдання «{completed_quest}» зараховано.\n"
             f"Усього виконано завдань: {record['completed_quests']}.",
-            reply_markup=guide_menu(),
+            reply_markup=guide_menu(message.from_user.id),
         )
         return
 
@@ -520,16 +666,16 @@ def handle_all_messages(message):
             chat_id,
             "✨ Ти вимовив таємне слово! Туман розступається, "
             "відкриваючи приховану стежку стародавніх мандрівників...",
-            reply_markup=guide_menu(),
+            reply_markup=guide_menu(message.from_user.id),
         )
         return
 
     if text == ADVICE_BUTTON:
-        send_guide_reply(chat_id, ADVICE_REPLIES)
+        send_guide_reply(chat_id, ADVICE_REPLIES, message.from_user.id)
         return
 
     if text == DIRECTION_BUTTON:
-        send_guide_reply(chat_id, DIRECTION_REPLIES)
+        send_guide_reply(chat_id, DIRECTION_REPLIES, message.from_user.id)
         return
 
     mood_answer = get_mood_reply(lowered)
@@ -538,7 +684,7 @@ def handle_all_messages(message):
         bot.send_message(
             chat_id,
             mood_answer,
-            reply_markup=guide_menu(),
+            reply_markup=guide_menu(message.from_user.id),
         )
         return
 
@@ -547,7 +693,7 @@ def handle_all_messages(message):
     bot.send_message(
         chat_id,
         default_text,
-        reply_markup=guide_menu(),
+        reply_markup=guide_menu(message.from_user.id),
     )
 
 

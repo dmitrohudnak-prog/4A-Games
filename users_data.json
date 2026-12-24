@@ -2,12 +2,11 @@
   "6365312672": {
     "first_name": "Діма",
     "state": "idle",
-    "completed_quests": 1,
+    "completed_quests": 0,
     "current_quest": null,
-    "inventory": [
-      "🗺️ Стародавня карта скарбів",
-      "🧥 Плащ мандрівника",
-      "🧿 Амулет спокою"
-    ]
+    "inventory": [],
+    "quest_history": [],
+    "solved_riddles": 0,
+    "riddle_attempts": {}
   }
 }
